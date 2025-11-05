@@ -11,7 +11,7 @@ Este repositório contém a implementação manual de algumas instruções do co
 - Operações aritméticas e lógicas
 - Branches e controle de fluxo
 
-O foco é **entender como o processador interpreta e executa cada instrução**, e não apenas utilizá-las.
+O foco é **entender como o processador interpreta e executa cada instrução**
 
 ---
 
