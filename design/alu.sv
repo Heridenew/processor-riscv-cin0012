@@ -17,13 +17,22 @@ module alu#(
             case(Operation)
             4'b0000:        // AND
                     ALUResult = SrcA & SrcB;
+            4'b0001:        // OR
+                    ALUResult = SrcA | SrcB;
             4'b0010:        // ADD
                     ALUResult = SrcA + SrcB;
+            4'b0011:        // SUB
+                    ALUResult = SrcA - SrcB;
+            4'b0100:        // SLT (signed)
+                    ALUResult = ($signed(SrcA) < $signed(SrcB)) ? 32'd1 : 32'd0;
+            4'b0101:        // XOR
+                    ALUResult = SrcA ^ SrcB;
             4'b1000:        // Equal
-                    ALUResult = (SrcA == SrcB) ? 1 : 0;
+                    ALUResult = (SrcA == SrcB) ? 32'd1 : 32'd0;
             default:
                     ALUResult = 0;
             endcase
         end
 endmodule
 
+    

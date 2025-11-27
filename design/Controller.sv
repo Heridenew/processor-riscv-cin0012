@@ -1,3 +1,4 @@
+// design/Controller.sv
 `timescale 1ns / 1ps
 
 module Controller (
@@ -19,19 +20,51 @@ module Controller (
     output logic Branch  //0: branch is not taken; 1: branch is taken
 );
 
-  logic [6:0] R_TYPE, LW, SW, BR;
+  // Definições de opcodes RISC-V
+  localparam logic [6:0] R_TYPE  = 7'b0110011;  // ADD, SUB, SLT, XOR, OR, AND
+  localparam logic [6:0] I_TYPE  = 7'b0010011;  // ADDI, SLTI, XORI, ORI, ANDI
+  localparam logic [6:0] LW      = 7'b0000011;  // LW
+  localparam logic [6:0] SW      = 7'b0100011;  // SW
+  localparam logic [6:0] BR      = 7'b1100011;  // BEQ
 
-  assign R_TYPE = 7'b0110011;  //add,and
-  assign LW = 7'b0000011;  //lw
-  assign SW = 7'b0100011;  //sw
-  assign BR = 7'b1100011;  //beq
+  always_comb begin
+    // Valores padrão
+    ALUSrc = 1'b0;
+    MemtoReg = 1'b0;
+    RegWrite = 1'b0;
+    MemRead = 1'b0;
+    MemWrite = 1'b0;
+    ALUOp = 2'b00;
+    Branch = 1'b0;
 
-  assign ALUSrc = (Opcode == LW || Opcode == SW);
-  assign MemtoReg = (Opcode == LW);
-  assign RegWrite = (Opcode == R_TYPE || Opcode == LW);
-  assign MemRead = (Opcode == LW);
-  assign MemWrite = (Opcode == SW);
-  assign ALUOp[0] = (Opcode == BR);
-  assign ALUOp[1] = (Opcode == R_TYPE);
-  assign Branch = (Opcode == BR);
+    case (Opcode)
+      R_TYPE: begin  // Instruções tipo R: ADD, SUB, SLT, XOR, OR, AND
+        RegWrite = 1'b1;
+        ALUOp = 2'b10;  // Modo R-type no ALUController
+      end
+      
+      LW: begin      // Load Word
+        ALUSrc = 1'b1;
+        MemtoReg = 1'b1;
+        RegWrite = 1'b1;
+        MemRead = 1'b1;
+        ALUOp = 2'b00;  // ADD para cálculo de endereço
+      end
+      
+      SW: begin      // Store Word
+        ALUSrc = 1'b1;
+        MemWrite = 1'b1;
+        ALUOp = 2'b00;  // ADD para cálculo de endereço
+      end
+      
+      BR: begin      // Branch Equal
+        ALUOp = 2'b01;  // Modo branch no ALUController
+        Branch = 1'b1;
+      end
+      
+      default: begin // Instrução não reconhecida
+        // Todos os sinais permanecem em 0 (safe state)
+      end
+    endcase
+  end
 endmodule
