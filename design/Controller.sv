@@ -21,11 +21,13 @@ module Controller (
 );
 
   // Definições de opcodes RISC-V
-  localparam logic [6:0] R_TYPE  = 7'b0110011;  // ADD, SUB, SLT, XOR, OR, AND
-  localparam logic [6:0] I_TYPE  = 7'b0010011;  // ADDI, SLTI, XORI, ORI, ANDI
-  localparam logic [6:0] LW      = 7'b0000011;  // LW
-  localparam logic [6:0] SW      = 7'b0100011;  // SW
-  localparam logic [6:0] BR      = 7'b1100011;  // BEQ
+  localparam logic [6:0] R_TYPE  = 7'b0110011;  // ADD, SUB, SLT, XOR, OR, AND, SLL, SRL, SRA
+  localparam logic [6:0] I_TYPE  = 7'b0010011;  // ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI
+  localparam logic [6:0] LW      = 7'b0000011;  // LB, LH, LW, LBU, LHU
+  localparam logic [6:0] SW      = 7'b0100011;  // SB, SH, SW
+  localparam logic [6:0] BR      = 7'b1100011;  // BEQ, BNE, BLT, BGE
+  localparam logic [6:0] JAL     = 7'b1101111;  // JAL
+  localparam logic [6:0] JALR    = 7'b1100111;  // JALR
 
   always_comb begin
     // Valores padrão
@@ -40,10 +42,17 @@ module Controller (
     case (Opcode)
       R_TYPE: begin  // Instruções tipo R: ADD, SUB, SLT, XOR, OR, AND
         RegWrite = 1'b1;
-        ALUOp = 2'b10;  // Modo R-type no ALUController
+        ALUOp = 2'b10;  // Modo R-type/I-type no ALUController
+      end
+
+      I_TYPE: begin  // Instruções tipo I aritméticas/lógicas/imediatas (ADDI, SLTI, SLLI, SRLI, SRAI, ...)
+        ALUSrc = 1'b1;   // segundo operando vem do imediato
+        RegWrite = 1'b1; // escreve no registrador destino
+        MemtoReg = 1'b0; // resultado vem da ALU
+        ALUOp = 2'b10;   // mesmo modo de decodificação da ALU que R-type
       end
       
-      LW: begin      // Load Word
+      LW: begin      // loads
         ALUSrc = 1'b1;
         MemtoReg = 1'b1;
         RegWrite = 1'b1;
@@ -51,15 +60,27 @@ module Controller (
         ALUOp = 2'b00;  // ADD para cálculo de endereço
       end
       
-      SW: begin      // Store Word
+      SW: begin      // stores
         ALUSrc = 1'b1;
         MemWrite = 1'b1;
         ALUOp = 2'b00;  // ADD para cálculo de endereço
       end
       
-      BR: begin      // Branch Equal
+      BR: begin      // branches
         ALUOp = 2'b01;  // Modo branch no ALUController
         Branch = 1'b1;
+      end
+
+      JAL: begin      // jmp e link
+        RegWrite = 1'b1;
+        MemtoReg = 1'b0;
+      end
+
+      JALR: begin     // jmp e link
+        ALUSrc   = 1'b1;   
+        RegWrite = 1'b1;   
+        MemtoReg = 1'b0;   
+        ALUOp    = 2'b00; 
       end
       
       default: begin // Instrução não reconhecida

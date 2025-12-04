@@ -14,6 +14,7 @@ module tb_top;
   logic [8:0] addr;
   logic [31:0] wr_data;
   logic [31:0] rd_data;
+  logic halt;
 
   localparam CLKPERIOD = 10;
   localparam CLKDELAY = CLKPERIOD / 2;
@@ -29,7 +30,8 @@ module tb_top;
       .rd(rd),
       .addr(addr),
       .wr_data(wr_data),
-      .rd_data(rd_data)
+      .rd_data(rd_data),
+      .halt(halt)
   );
 
   initial begin
@@ -38,9 +40,20 @@ module tb_top;
     #(CLKPERIOD);
     reset = 0;
 
-    #(CLKPERIOD * 50);
-
-    $stop;
+    // roda até encontrar HALT ou um timeout 
+    fork
+      begin : TIMEOUT
+        #(CLKPERIOD * 200);
+        $display("[TB] Timeout atingido sem HALT. Encerrando simulação.\n");
+        $stop;
+      end
+      begin : WAIT_HALT
+        wait (halt == 1'b1);
+        $display("[TB] HALT detectado. Encerrando simulação no tempo %0t.\n", $time);
+        $stop;
+      end
+    join_any
+    disable fork;
   end
 
   always_comb begin : MEMORY

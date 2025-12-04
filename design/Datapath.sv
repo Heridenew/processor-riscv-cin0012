@@ -35,7 +35,8 @@ module Datapath #(
     output logic reade,  // read enable
     output logic [DM_ADDRESS-1:0] addr,  // address
     output logic [DATA_W-1:0] wr_data,  // write data
-    output logic [DATA_W-1:0] rd_data  // read data
+    output logic [DATA_W-1:0] rd_data,  // read data
+    output logic halt_out
 );
 
   logic [PC_W-1:0] PC, PCPlus4, Next_PC;
@@ -46,6 +47,11 @@ module Datapath #(
   logic [DATA_W-1:0] ExtImm, BrImm, Old_PC_Four, BrPC;
   logic [DATA_W-1:0] WrmuxSrc;
   logic PcSel;  // mux select / flush signal
+  logic PcSel_branch;  // saída original da branchunit
+  logic [DATA_W-1:0] BrPC_branch; 
+
+  // Sinal de HALT
+  logic Halt;
   logic [1:0] FAmuxSel;
   logic [1:0] FBmuxSel;
   logic [DATA_W-1:0] FAmux_Result;
@@ -73,7 +79,7 @@ module Datapath #(
       clk,
       reset,
       Next_PC,
-      Reg_Stall,
+      Reg_Stall || Halt,  // em HALT, congela o PC
       PC
   );
   instructionmemory instr_mem (
@@ -82,6 +88,18 @@ module Datapath #(
       Instr
   );
 
+  // Detecta instrução de HALT: beq x0,x0,0 (opcode B-type, funct3=000, rs1=x0, rs2=x0, imm=0)
+  always_comb begin
+    Halt = 1'b0;
+    if (A.Curr_Instr[6:0]   == 7'b1100011 &&   // opcode branch
+        A.Curr_Instr[14:12] == 3'b000    &&   // BEQ
+        A.Curr_Instr[19:15] == 5'b00000  &&   // rs1 = x0
+        A.Curr_Instr[24:20] == 5'b00000  &&   // rs2 = x0
+        ExtImm == 32'b0) begin                 // offset = 0 (loop no mesmo PC)
+      Halt = 1'b1;
+    end
+  end
+
   // IF_ID_Reg A;
   always @(posedge clk) begin
     if ((reset) || (PcSel))   // initialization or flush
@@ -89,7 +107,7 @@ module Datapath #(
       A.Curr_Pc <= 0;
       A.Curr_Instr <= 0;
     end
-        else if (!Reg_Stall)    // stall
+        else if (!Reg_Stall && !Halt)    // stall ou halt
         begin
       A.Curr_Pc <= PC;
       A.Curr_Instr <= Instr;
@@ -132,7 +150,7 @@ module Datapath #(
 
   // ID_EX_Reg B;
   always @(posedge clk) begin
-    if ((reset) || (Reg_Stall) || (PcSel))   // initialization or flush or generate a NOP if hazard
+    if ((reset) || (Reg_Stall) || (PcSel) || Halt)   // initialization, flush, hazard ou HALT (gera NOP)
         begin
       B.ALUSrc <= 0;
       B.MemtoReg <= 0;
@@ -222,11 +240,33 @@ module Datapath #(
       B.ImmG,
       B.Branch,
       ALUResult,
+      B.func3,
       BrImm,
       Old_PC_Four,
-      BrPC,
-      PcSel
+      BrPC_branch,
+      PcSel_branch
   );
+
+  // combina branches e jumps 
+  logic is_jal_ex, is_jalr_ex;
+  assign is_jal_ex  = (B.Curr_Instr[6:0] == 7'b1101111);
+  assign is_jalr_ex = (B.Curr_Instr[6:0] == 7'b1100111);
+
+  always_comb begin
+    PcSel = PcSel_branch;
+    BrPC  = BrPC_branch;
+
+    // JAL
+    if (is_jal_ex) begin
+      PcSel = 1'b1;
+      BrPC  = BrImm;
+    end
+    // JALR
+    else if (is_jalr_ex) begin
+      PcSel = 1'b1;
+      BrPC  = (ALUResult & 32'hFFFFFFFE);
+    end
+  end
 
   // EX_MEM_Reg C;
   always @(posedge clk) begin
@@ -304,13 +344,23 @@ module Datapath #(
   end
 
   //--// The LAST Block
-  mux2 #(32) resmux (
-      D.Alu_Result,
-      D.MemReadData,
-      D.MemtoReg,
-      WrmuxSrc
-  );
+  // Seleciona o valor a ser escrito no banco de registradores
+  // Dados da memória 
+  // PC+4 (JAL/JALR)
+  // Resultado da ALU (demais instruções)
+  always_comb begin
+    if (D.MemtoReg) begin
+      WrmuxSrc = D.MemReadData;               // Loads
+    end else if ((D.Curr_Instr[6:0] == 7'b1101111) || // JAL
+                 (D.Curr_Instr[6:0] == 7'b1100111)) begin // JALR
+      WrmuxSrc = D.Pc_Four;                   // PC+4 (link)
+    end else begin
+      WrmuxSrc = D.Alu_Result;                // Operações ALU normais
+    end
+  end
 
   assign WB_Data = WrmuxSrc;
+
+  assign halt_out = Halt;
 
 endmodule

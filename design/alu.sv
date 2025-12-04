@@ -27,7 +27,13 @@ module alu#(
                     ALUResult = ($signed(SrcA) < $signed(SrcB)) ? 32'd1 : 32'd0;
             4'b0101:        // XOR
                     ALUResult = SrcA ^ SrcB;
-            4'b1000:        // Equal
+            4'b0110:        // SLL (SLL)
+                    ALUResult = SrcA << SrcB[4:0];
+            4'b0111:        // SRL (SRL)
+                    ALUResult = SrcA >> SrcB[4:0];
+            4'b1000:        // SRA (SRA)
+                    ALUResult = $signed(SrcA) >>> SrcB[4:0];
+            4'b1001:        // Equal
                     ALUResult = (SrcA == SrcB) ? 32'd1 : 32'd0;
             default:
                     ALUResult = 0;
